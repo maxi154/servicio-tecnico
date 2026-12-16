@@ -18,7 +18,9 @@ main{max-width:1000px;margin:0 auto;padding:14px 16px 60px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
 .stat b{display:block;font-size:26px}.stat span{color:var(--mut);font-size:13px}
-.stat.listo{border-color:var(--ok)}.stat.listo b{color:var(--ok)}
+.stat.listo{border-color:var(--ok)}.stat.listo b{color:var(--ok)}.stat.impago{border-color:var(--bad)}.stat.impago b{color:var(--bad)}
+.badge.impago{background:var(--bad);color:#fff;border-color:var(--bad);font-weight:700}.badge.pagado{background:#0f1f1a;color:var(--ok);border-color:var(--ok)}
+.tabs2{display:flex;gap:6px;margin-bottom:14px}.tabs2 button{flex:1;background:var(--card2);border:1px solid var(--line)}.tabs2 button.on{background:linear-gradient(135deg,var(--blue),var(--vio));border-color:transparent}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 input,select,textarea{background:var(--card2);border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:10px;font:inherit;width:100%}
 .filters input{flex:2;min-width:180px}.filters select{flex:1;min-width:140px}
@@ -53,9 +55,12 @@ label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
 <header>
   <h1>🔧 Servicio Técnico</h1>
   <button class="sec sm" onclick="abrirTecnicos()">👨‍🔧 Técnicos</button>
-  <button onclick="abrirForm()">+ Nuevo ingreso</button>
+  <button id="bNewST" onclick="abrirForm()">+ Nuevo ingreso</button>
+  <button id="bNewVN" style="display:none" onclick="abrirVN()">+ Equipo en venta</button>
 </header>
 <main>
+  <div class="tabs2"><button id="tbST" class="on" onclick="tabMain('st')">🔧 Servicio técnico</button><button id="tbVN" onclick="tabMain('vn')">📱 Equipos en venta</button></div>
+<div id="vST">
   <div class="stats" id="stats"></div>
   <div class="filters">
     <input id="q" placeholder="Buscar cliente, equipo, N° orden, teléfono..." oninput="render()">
@@ -63,6 +68,16 @@ label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
     <select id="fTec" onchange="render()"></select>
   </div>
   <div class="list" id="list"></div>
+</div>
+<div id="vVN" style="display:none">
+  <div class="stats" id="vstats"></div>
+  <div class="filters">
+    <input id="vq" placeholder="Buscar código, descripción, IMEI, cliente..." oninput="renderVN()">
+    <select id="vEstado" onchange="renderVN()"><option value="stock">En stock</option><option value="vendido">Vendidos</option><option value="">Todos</option></select>
+    <select id="vCond" onchange="renderVN()"><option value="">Nuevos y usados</option><option value="nuevo">Nuevos</option><option value="usado">Usados</option></select>
+  </div>
+  <div class="list" id="vlist"></div>
+</div>
 </main>
 
 <div class="modal" id="mForm"><div class="box">
@@ -80,6 +95,8 @@ label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
     <div><label>Presupuesto</label>
       <select id="presupuesto_estado"><option value="pendiente">Pendiente</option><option value="aprobado">Aprobado</option><option value="rechazado">Rechazado</option></select></div>
     <div><label>Estado</label><select id="estado"></select></div>
+    <div><label>Pago</label><select id="pagado"><option value="no">Sin pagar</option><option value="si">Pagado</option></select></div>
+    <div><label>Forma de pago</label><input id="forma_pago" placeholder="efectivo, transferencia..."></div>
     <div class="full"><label>Notas internas</label><textarea id="notas" rows="2"></textarea></div>
   </div>
   <div class="row">
@@ -96,6 +113,30 @@ label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
     <button onclick="agregarTecnico()">Agregar</button>
   </div>
   <div class="row"><button class="sec" onclick="cerrar('mTec')">Cerrar</button></div>
+</div></div>
+<div class="modal" id="mVN"><div class="box">
+  <h2 id="vnTitulo">Equipo en venta</h2>
+  <div class="grid">
+    <div><label>Código</label><input id="vn_codigo"></div>
+    <div><label>Condición</label><select id="vn_condicion"><option value="usado">Usado</option><option value="nuevo">Nuevo</option></select></div>
+    <div class="full"><label>Descripción * (modelo, GB, color, estado)</label><input id="vn_descripcion"></div>
+    <div class="full"><label>IMEI / Serie</label><input id="vn_imei"></div>
+    <div><label>Costo ($)</label><input id="vn_costo" type="number" inputmode="decimal"></div>
+    <div><label>Precio de venta ($)</label><input id="vn_precio" type="number" inputmode="decimal"></div>
+    <div class="full"><label>Notas</label><input id="vn_notas"></div>
+  </div>
+  <div class="row"><button class="sec" onclick="cerrar('mVN')">Cancelar</button><button onclick="guardarVN()">Guardar</button></div>
+</div></div>
+<div class="modal" id="mSale"><div class="box">
+  <h2>Marcar como vendido</h2>
+  <p id="saleInfo" style="margin:0 0 10px;color:var(--mut)"></p>
+  <div class="grid">
+    <div><label>Precio de venta real ($) *</label><input id="sale_precio" type="number" inputmode="decimal" oninput="prevSale()"></div>
+    <div><label>Forma de pago</label><input id="sale_pago" placeholder="efectivo, transferencia..."></div>
+    <div class="full"><label>Cliente (opcional)</label><input id="sale_cliente"></div>
+  </div>
+  <p id="salePrev" style="font-weight:700;margin:10px 0 0"></p>
+  <div class="row"><button class="sec" onclick="cerrar('mSale')">Cancelar</button><button class="ok" onclick="confirmarVenta()">Confirmar venta</button></div>
 </div></div>
 <div id="toast"></div>
 
@@ -129,11 +170,12 @@ async function cargar(){
   var b = await sb('st_tecnicos?select=*&order=nombre.asc');
   if(a) eqs = a; if(b) tecs = b;
   fillSelects(); render();
+  await cargarVN();
 }
 
 function fillSelects(){
   var fe = document.getElementById('fEstado'), cur = fe.value;
-  fe.innerHTML = '<option value="">Todos los estados</option><option value="activos">En taller (activos)</option>' +
+  fe.innerHTML = '<option value="">Todos los estados</option><option value="activos">En taller (activos)</option><option value="impago">💸 Retirados sin pagar</option>' +
     ESTADOS.map(function(e){return '<option value="'+e[0]+'">'+e[1]+'</option>';}).join('');
   fe.value = cur || 'activos';
   var ft = document.getElementById('fTec'), ct = ft.value;
@@ -156,17 +198,20 @@ function dias(e){
 
 function render(){
   var act = eqs.filter(function(e){return e.estado!=='retirado';});
+  var deuda = eqs.filter(function(e){return e.estado==='retirado' && !e.pagado;}).reduce(function(a,e){a.n++; a.t+=Math.max(0,(e.presupuesto||0)-(e.sena||0)); return a;},{n:0,t:0});
   var cnt = function(k){return eqs.filter(function(e){return e.estado===k;}).length;};
   document.getElementById('stats').innerHTML =
     '<div class="stat" onclick="setE(\'activos\')"><b>'+act.length+'</b><span>En taller</span></div>'+
     '<div class="stat listo" onclick="setE(\'listo\')"><b>'+cnt('listo')+'</b><span>✅ Listos para retirar</span></div>'+
     '<div class="stat" onclick="setE(\'esperando\')"><b>'+cnt('esperando')+'</b><span>Esperando aprobación</span></div>'+
-    '<div class="stat" onclick="setE(\'reparacion\')"><b>'+cnt('reparacion')+'</b><span>En reparación</span></div>';
+    '<div class="stat" onclick="setE(\'reparacion\')"><b>'+cnt('reparacion')+'</b><span>En reparación</span></div>'+
+    '<div class="stat'+(deuda.n?' impago':'')+'" onclick="setE(\'impago\')"><b>'+deuda.n+'</b><span>💸 Retirados sin pagar'+(deuda.n?' · '+money(deuda.t):'')+'</span></div>';
   var q = document.getElementById('q').value.toLowerCase().trim();
   var fe = document.getElementById('fEstado').value, ft = document.getElementById('fTec').value;
   var rows = eqs.filter(function(e){
     if(fe==='activos' && e.estado==='retirado') return false;
-    if(fe && fe!=='activos' && e.estado!==fe) return false;
+    if(fe==='impago' && !(e.estado==='retirado' && !e.pagado)) return false;
+    if(fe && fe!=='activos' && fe!=='impago' && e.estado!==fe) return false;
     if(ft==='__none' && e.tecnico) return false;
     if(ft && ft!=='__none' && e.tecnico!==ft) return false;
     if(q){ var s=[e.numero,e.cliente,e.equipo,e.telefono,e.imei,e.falla].join(' ').toLowerCase(); if(s.indexOf(q)<0) return false; }
@@ -179,13 +224,13 @@ function render(){
     var bcls = e.estado==='listo'?' listo':(e.estado==='esperando'?' esperando':'');
     var saldo = Math.max(0,(e.presupuesto||0)-(e.sena||0));
     return '<div class="eq'+cls+'"><div class="top"><div><h3>'+esc(e.equipo)+'</h3><div class="n">#'+e.numero+' · '+esc(e.cliente)+'</div></div>'+
-      '<span class="badge'+bcls+'">'+estLabel(e.estado)+'</span></div>'+
+      '<span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><span class="badge'+bcls+'">'+estLabel(e.estado)+'</span>'+pagoBadge(e)+'</span></div>'+
       (e.falla?'<div class="falla">'+esc(e.falla)+'</div>':'')+
       '<div class="meta"><span>👨‍🔧 '+(e.tecnico?esc(e.tecnico):'Sin asignar')+'</span>'+
       '<span class="price">💰 '+(e.presupuesto?money(e.presupuesto):'Sin presupuesto')+(e.presupuesto?' ('+e.presupuesto_estado+')':'')+'</span>'+
       (e.sena?'<span>Seña '+money(e.sena)+' · Saldo '+money(saldo)+'</span>':'')+
       '<span>📅 '+dias(e)+' d</span></div>'+
-      '<div class="acts">'+accionRapida(e)+
+      '<div class="acts">'+accionRapida(e)+cobrarBtn(e)+
       '<button class="sec sm" onclick="abrirForm(\''+e.id+'\')">Editar</button>'+
       (e.telefono?'<button class="sec sm" onclick="wsp(\''+e.id+'\')">WhatsApp</button>':'')+
       '<button class="sec sm" onclick="imprimir(\''+e.id+'\')">🖨 Ticket</button>'+
@@ -194,6 +239,24 @@ function render(){
 }
 function setE(k){ document.getElementById('fEstado').value=k; render(); }
 
+function pagoBadge(e){
+  if(e.pagado) return (e.estado==='retirado'||e.estado==='listo') ? '<span class="badge pagado">✓ Pagado</span>' : '';
+  if(e.estado==='retirado') return '<span class="badge impago">💸 Retirado sin pagar</span>';
+  if(e.estado==='listo') return '<span class="badge">Sin pagar</span>';
+  return '';
+}
+function cobrarBtn(e){
+  if(e.pagado || (e.estado!=='listo' && e.estado!=='retirado')) return '';
+  return '<button class="sm ok" onclick="cobrar(\''+e.id+'\')">💵 Marcar pagado</button>';
+}
+async function cobrar(id){
+  var e = eqs.find(function(x){return x.id===id;});
+  var saldo = Math.max(0,(e.presupuesto||0)-(e.sena||0));
+  var fp = prompt('Forma de pago (efectivo, transferencia, etc.)'+(saldo?'\nSaldo: '+money(saldo):''), 'efectivo');
+  if(fp===null) return;
+  var r = await sb('st_equipos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({pagado:true,forma_pago:fp.trim()||null,fecha_pago:new Date().toISOString()})});
+  if(r){ var i=eqs.findIndex(function(x){return x.id===id;}); if(i>=0 && r[0]) eqs[i]=r[0]; render(); toast('Marcado como pagado'); }
+}
 function accionRapida(e){
   var sig = {ingresado:'diagnostico',diagnostico:'esperando',esperando:'reparacion',reparacion:'listo',listo:'retirado'}[e.estado];
   if(!sig) return '';
@@ -204,7 +267,13 @@ function accionRapida(e){
 async function cambiar(id, est){
   var body = {estado:est};
   if(est==='listo') body.fecha_listo = new Date().toISOString();
-  if(est==='retirado') body.fecha_retiro = new Date().toISOString();
+  if(est==='retirado'){
+    body.fecha_retiro = new Date().toISOString();
+    var eq0 = eqs.find(function(x){return x.id===id;});
+    if(eq0 && !eq0.pagado && confirm('¿El cliente pagó?\nAceptar = pagado · Cancelar = se lo lleva SIN pagar')){
+      body.pagado = true; body.fecha_pago = new Date().toISOString();
+    }
+  }
   var r = await sb('st_equipos?id=eq.'+id,{method:'PATCH',body:JSON.stringify(body)});
   if(r){ var i=eqs.findIndex(function(x){return x.id===id;}); if(i>=0 && r[0]) eqs[i]=r[0]; render(); toast('Actualizado'); }
 }
@@ -218,6 +287,8 @@ function abrirForm(id){
   });
   document.getElementById('presupuesto_estado').value = e.presupuesto_estado || 'pendiente';
   document.getElementById('estado').value = e.estado || 'ingresado';
+  document.getElementById('pagado').value = e.pagado ? 'si' : 'no';
+  document.getElementById('forma_pago').value = e.forma_pago || '';
   fillTecForm(e.tecnico);
   document.getElementById('mForm').classList.add('on');
 }
@@ -230,8 +301,11 @@ async function guardar(){
     cliente:v('cliente'), telefono:v('telefono')||null, equipo:v('equipo'), imei:v('imei')||null,
     falla:v('falla')||null, clave:v('clave')||null, tecnico:v('tecnico')||null,
     presupuesto:parseFloat(v('presupuesto'))||0, sena:parseFloat(v('sena'))||0,
-    presupuesto_estado:v('presupuesto_estado'), estado:v('estado'), notas:v('notas')||null
+    presupuesto_estado:v('presupuesto_estado'), estado:v('estado'), notas:v('notas')||null,
+    pagado:v('pagado')==='si', forma_pago:v('forma_pago')||null
   };
+  if(d.pagado && !(editId && eqs.find(function(x){return x.id===editId;}).pagado)) d.fecha_pago = new Date().toISOString();
+  if(!d.pagado) d.fecha_pago = null;
   var prev = editId ? eqs.find(function(x){return x.id===editId;}) : null;
   if(d.estado==='listo' && (!prev || prev.estado!=='listo')) d.fecha_listo = new Date().toISOString();
   if(d.estado==='retirado' && (!prev || prev.estado!=='retirado')) d.fecha_retiro = new Date().toISOString();
@@ -293,6 +367,127 @@ function imprimir(id){
     '<hr><p style="font-size:11px">Presentar este comprobante para retirar el equipo. Los equipos no retirados luego de 60 días podrán considerarse abandonados.</p>'+
     '<script>window.onload=function(){window.print()}<\/script></body></html>');
   w.document.close();
+}
+
+// ---- EQUIPOS EN VENTA ----
+var vts = [], vnEditId = null, saleId = null;
+function tabMain(n){
+  document.getElementById('vST').style.display = n==='st'?'':'none';
+  document.getElementById('vVN').style.display = n==='vn'?'':'none';
+  document.getElementById('tbST').className = n==='st'?'on':'';
+  document.getElementById('tbVN').className = n==='vn'?'on':'';
+  document.getElementById('bNewST').style.display = n==='st'?'':'none';
+  document.getElementById('bNewVN').style.display = n==='vn'?'':'none';
+}
+async function cargarVN(){
+  var all = [], from = 0;
+  while(true){
+    var r = await sb('st_equipos_venta?select=*&order=fecha_ingreso.desc',{headers:{'Range':from+'-'+(from+999)}});
+    if(!r) return; all = all.concat(r);
+    if(r.length<1000) break; from += 1000;
+  }
+  vts = all; renderVN();
+}
+function gan(e){ return (e.precio_venta||0) - (e.costo||0); }
+function renderVN(){
+  var st = vts.filter(function(e){return e.estado!=='vendido';});
+  var now = new Date(), mes = vts.filter(function(e){
+    if(e.estado!=='vendido' || !e.fecha_venta) return false;
+    var d = new Date(e.fecha_venta); return d.getMonth()===now.getMonth() && d.getFullYear()===now.getFullYear(); });
+  var sum = function(a,f){ return a.reduce(function(t,e){return t+f(e);},0); };
+  var gm = sum(mes,gan);
+  document.getElementById('vstats').innerHTML =
+    '<div class="stat"><b>'+st.length+'</b><span>En stock</span></div>'+
+    '<div class="stat"><b style="font-size:20px">'+money(sum(st,function(e){return e.costo||0;}))+'</b><span>Stock a costo</span></div>'+
+    '<div class="stat"><b style="font-size:20px">'+money(sum(st,function(e){return e.precio_lista||0;}))+'</b><span>Stock a precio de venta</span></div>'+
+    '<div class="stat"><b>'+mes.length+'</b><span>Vendidos este mes</span></div>'+
+    '<div class="stat '+(gm>=0?'listo':'impago')+'"><b style="font-size:20px">'+(gm<0?'-':'')+money(Math.abs(gm))+'</b><span>Ganancia del mes</span></div>';
+  var q = document.getElementById('vq').value.toLowerCase().trim();
+  var fe = document.getElementById('vEstado').value, fc = document.getElementById('vCond').value;
+  var rows = vts.filter(function(e){
+    if(fe==='stock' && e.estado==='vendido') return false;
+    if(fe==='vendido' && e.estado!=='vendido') return false;
+    if(fc && e.condicion!==fc) return false;
+    if(q){ var s=[e.codigo,e.descripcion,e.imei,e.cliente].join(' ').toLowerCase(); if(s.indexOf(q)<0) return false; }
+    return true;
+  });
+  var el = document.getElementById('vlist');
+  if(!rows.length){ el.innerHTML='<div class="empty">No hay equipos para mostrar</div>'; return; }
+  el.innerHTML = rows.map(function(e){
+    var vend = e.estado==='vendido';
+    var g = gan(e);
+    return '<div class="eq'+(vend?' retirado':'')+'" style="border-left-color:'+(vend?'var(--mut)':(e.condicion==='nuevo'?'var(--ok)':'var(--warn)'))+'">'+
+      '<div class="top"><div><h3>'+esc(e.descripcion)+'</h3><div class="n">'+(e.codigo?'Cód. '+esc(e.codigo):'Sin código')+(e.imei?' · IMEI '+esc(e.imei):'')+'</div></div>'+
+      '<span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><span class="badge">'+(e.condicion==='nuevo'?'Nuevo':'Usado')+'</span>'+
+      (vend?'<span class="badge listo">Vendido</span>':'<span class="badge">En stock</span>')+'</span></div>'+
+      '<div class="meta"><span>Costo '+money(e.costo)+'</span>'+
+      (vend ? '<span class="price">Vendido a '+money(e.precio_venta)+'</span><span class="'+(g>=0?'':'')+'" style="color:'+(g>=0?'var(--ok)':'var(--bad)')+';font-weight:700">'+(g>=0?'Ganancia ':'Pérdida ')+money(Math.abs(g))+'</span>'
+            : '<span class="price">Precio '+money(e.precio_lista)+'</span><span>Margen est. '+money((e.precio_lista||0)-(e.costo||0))+'</span>')+
+      (vend&&e.cliente?'<span>👤 '+esc(e.cliente)+'</span>':'')+
+      (vend&&e.forma_pago?'<span>💳 '+esc(e.forma_pago)+'</span>':'')+
+      (vend&&e.fecha_venta?'<span>📅 '+new Date(e.fecha_venta).toLocaleDateString('es-AR')+'</span>':'')+'</div>'+
+      (e.notas?'<div class="falla" style="color:var(--mut);font-size:13px">'+esc(e.notas)+'</div>':'')+
+      '<div class="acts">'+(vend?'<button class="sec sm" onclick="volverStock(\''+e.id+'\')">↩ Volver a stock</button>':'<button class="sm ok" onclick="abrirVenta(\''+e.id+'\')">💰 Marcar vendido</button>')+
+      '<button class="sec sm" onclick="abrirVN(\''+e.id+'\')">Editar</button>'+
+      '<button class="sec sm" onclick="borrarVN(\''+e.id+'\')">🗑</button></div></div>';
+  }).join('');
+}
+function abrirVN(id){
+  vnEditId = id || null;
+  var e = id ? vts.find(function(x){return x.id===id;}) : {};
+  document.getElementById('vnTitulo').textContent = id ? 'Editar equipo' : 'Nuevo equipo en venta';
+  document.getElementById('vn_codigo').value = e.codigo||'';
+  document.getElementById('vn_condicion').value = e.condicion||'usado';
+  document.getElementById('vn_descripcion').value = e.descripcion||'';
+  document.getElementById('vn_imei').value = e.imei||'';
+  document.getElementById('vn_costo').value = e.costo==null?'':e.costo;
+  document.getElementById('vn_precio').value = e.precio_lista==null?'':e.precio_lista;
+  document.getElementById('vn_notas').value = e.notas||'';
+  document.getElementById('mVN').classList.add('on');
+}
+async function guardarVN(){
+  var v = function(k){return document.getElementById(k).value.trim();};
+  if(!v('vn_descripcion')){ toast('Falta la descripción'); return; }
+  var cod = v('vn_codigo');
+  if(cod && vts.some(function(x){return x.codigo && x.codigo.toLowerCase()===cod.toLowerCase() && x.id!==vnEditId;})){ toast('Ya existe un equipo con ese código'); return; }
+  var d = {codigo:cod||null, condicion:v('vn_condicion'), descripcion:v('vn_descripcion'), imei:v('vn_imei')||null,
+    costo:parseFloat(v('vn_costo'))||0, precio_lista:parseFloat(v('vn_precio'))||0, notas:v('vn_notas')||null};
+  var r = vnEditId
+    ? await sb('st_equipos_venta?id=eq.'+vnEditId,{method:'PATCH',body:JSON.stringify(d)})
+    : await sb('st_equipos_venta',{method:'POST',body:JSON.stringify(d)});
+  if(r){ cerrar('mVN'); toast('Guardado'); cargarVN(); }
+}
+async function borrarVN(id){
+  if(!confirm('¿Eliminar este equipo? No se puede deshacer.')) return;
+  var r = await sb('st_equipos_venta?id=eq.'+id,{method:'DELETE'});
+  if(r){ vts = vts.filter(function(x){return x.id!==id;}); renderVN(); }
+}
+function abrirVenta(id){
+  saleId = id; var e = vts.find(function(x){return x.id===id;});
+  document.getElementById('saleInfo').textContent = e.descripcion+(e.codigo?' (cód. '+e.codigo+')':'')+' · costo '+money(e.costo);
+  document.getElementById('sale_precio').value = e.precio_lista||'';
+  document.getElementById('sale_pago').value = ''; document.getElementById('sale_cliente').value = '';
+  prevSale(); document.getElementById('mSale').classList.add('on');
+}
+function prevSale(){
+  var e = vts.find(function(x){return x.id===saleId;}); var p = parseFloat(document.getElementById('sale_precio').value);
+  var el = document.getElementById('salePrev');
+  if(!e || !(p>=0)){ el.textContent=''; return; }
+  var g = p-(e.costo||0);
+  el.textContent = (g>=0?'Ganancia: ':'Pérdida: ')+money(Math.abs(g)); el.style.color = g>=0?'var(--ok)':'var(--bad)';
+}
+async function confirmarVenta(){
+  var p = parseFloat(document.getElementById('sale_precio').value);
+  if(!(p>=0) || document.getElementById('sale_precio').value===''){ toast('Poné el precio de venta'); return; }
+  var d = {estado:'vendido', precio_venta:p, forma_pago:document.getElementById('sale_pago').value.trim()||null,
+    cliente:document.getElementById('sale_cliente').value.trim()||null, fecha_venta:new Date().toISOString()};
+  var r = await sb('st_equipos_venta?id=eq.'+saleId,{method:'PATCH',body:JSON.stringify(d)});
+  if(r){ cerrar('mSale'); toast('Venta registrada'); cargarVN(); }
+}
+async function volverStock(id){
+  if(!confirm('¿Volver este equipo a stock? Se borran los datos de la venta.')) return;
+  var r = await sb('st_equipos_venta?id=eq.'+id,{method:'PATCH',body:JSON.stringify({estado:'stock',precio_venta:null,cliente:null,forma_pago:null,fecha_venta:null})});
+  if(r) cargarVN();
 }
 
 cargar();
