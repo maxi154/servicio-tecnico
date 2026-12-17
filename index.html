@@ -244,15 +244,16 @@ function render(){
 }
 function setE(k){ document.getElementById('fEstado').value=k; render(); }
 
-function moPend(e){ return !!e.tecnico && (e.estado==='listo'||e.estado==='retirado') && !e.mano_obra_pagada; }
+function moTiene(e){ return true; }
+function moPend(e){ return moTiene(e) && (e.estado==='listo'||e.estado==='retirado') && !e.mano_obra_pagada; }
 function moBadge(e){
-  if(!e.tecnico) return '';
+  if(!moTiene(e)) return '';
   if(e.mano_obra_pagada) return '<span class="badge pagado">🛠 MO pagada</span>';
-  if(e.estado==='listo'||e.estado==='retirado') return '<span class="badge impago">🛠 MO sin pagar'+(e.mano_obra?' '+money(e.mano_obra):'')+'</span>';
+  if(e.estado==='listo'||e.estado==='retirado') return '<span class="badge impago">🛠 MO sin pagar'+(e.tecnico?'':' (sin técnico)')+(e.mano_obra?' '+money(e.mano_obra):'')+'</span>';
   return '';
 }
 function moBtn(e){
-  if(!e.tecnico) return '';
+  if(!moTiene(e)) return '';
   if(e.mano_obra_pagada) return '<button class="sec sm" onclick="pagarMO(\''+e.id+'\',false)">↩ MO sin pagar</button>';
   if(e.estado==='listo'||e.estado==='retirado') return '<button class="sm ok" onclick="pagarMO(\''+e.id+'\',true)">🛠 Pagar mano de obra</button>';
   return '';
@@ -260,7 +261,7 @@ function moBtn(e){
 async function pagarMO(id, si){
   var e = eqs.find(function(x){return x.id===id;}), body;
   if(si){
-    var m = prompt('Mano de obra pagada a '+e.tecnico+' ($)', e.mano_obra||'');
+    var m = prompt('Mano de obra pagada a '+(e.tecnico||'técnico')+' ($)', e.mano_obra||'');
     if(m===null) return;
     body = {mano_obra_pagada:true, fecha_pago_mo:new Date().toISOString()};
     var n = parseFloat(String(m).replace(',','.')); if(!isNaN(n)) body.mano_obra = n;
