@@ -97,6 +97,8 @@ label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
     <div><label>Estado</label><select id="estado"></select></div>
     <div><label>Pago</label><select id="pagado"><option value="no">Sin pagar</option><option value="si">Pagado</option></select></div>
     <div><label>Forma de pago</label><input id="forma_pago" placeholder="efectivo, transferencia..."></div>
+    <div><label>Mano de obra del técnico ($)</label><input id="mano_obra" type="number" inputmode="decimal"></div>
+    <div><label>Mano de obra</label><select id="mano_obra_pagada"><option value="no">Sin pagar al técnico</option><option value="si">Pagada al técnico</option></select></div>
     <div class="full"><label>Notas internas</label><textarea id="notas" rows="2"></textarea></div>
   </div>
   <div class="row">
@@ -175,7 +177,7 @@ async function cargar(){
 
 function fillSelects(){
   var fe = document.getElementById('fEstado'), cur = fe.value;
-  fe.innerHTML = '<option value="">Todos los estados</option><option value="activos">En taller (activos)</option><option value="impago">💸 Retirados sin pagar</option>' +
+  fe.innerHTML = '<option value="">Todos los estados</option><option value="activos">En taller (activos)</option><option value="impago">💸 Retirados sin pagar</option><option value="mo">🛠 Mano de obra sin pagar</option>' +
     ESTADOS.map(function(e){return '<option value="'+e[0]+'">'+e[1]+'</option>';}).join('');
   fe.value = cur || 'activos';
   var ft = document.getElementById('fTec'), ct = ft.value;
@@ -199,19 +201,22 @@ function dias(e){
 function render(){
   var act = eqs.filter(function(e){return e.estado!=='retirado';});
   var deuda = eqs.filter(function(e){return e.estado==='retirado' && !e.pagado;}).reduce(function(a,e){a.n++; a.t+=Math.max(0,(e.presupuesto||0)-(e.sena||0)); return a;},{n:0,t:0});
+  var mo = eqs.filter(moPend).reduce(function(a,e){a.n++; a.t+=(e.mano_obra||0); return a;},{n:0,t:0});
   var cnt = function(k){return eqs.filter(function(e){return e.estado===k;}).length;};
   document.getElementById('stats').innerHTML =
     '<div class="stat" onclick="setE(\'activos\')"><b>'+act.length+'</b><span>En taller</span></div>'+
     '<div class="stat listo" onclick="setE(\'listo\')"><b>'+cnt('listo')+'</b><span>✅ Listos para retirar</span></div>'+
     '<div class="stat" onclick="setE(\'esperando\')"><b>'+cnt('esperando')+'</b><span>Esperando aprobación</span></div>'+
     '<div class="stat" onclick="setE(\'reparacion\')"><b>'+cnt('reparacion')+'</b><span>En reparación</span></div>'+
-    '<div class="stat'+(deuda.n?' impago':'')+'" onclick="setE(\'impago\')"><b>'+deuda.n+'</b><span>💸 Retirados sin pagar'+(deuda.n?' · '+money(deuda.t):'')+'</span></div>';
+    '<div class="stat'+(deuda.n?' impago':'')+'" onclick="setE(\'impago\')"><b>'+deuda.n+'</b><span>💸 Retirados sin pagar'+(deuda.n?' · '+money(deuda.t):'')+'</span></div>'+
+    '<div class="stat'+(mo.n?' impago':'')+'" onclick="setE(\'mo\')"><b>'+mo.n+'</b><span>🛠 Mano de obra sin pagar'+(mo.t?' · '+money(mo.t):'')+'</span></div>';
   var q = document.getElementById('q').value.toLowerCase().trim();
   var fe = document.getElementById('fEstado').value, ft = document.getElementById('fTec').value;
   var rows = eqs.filter(function(e){
     if(fe==='activos' && e.estado==='retirado') return false;
     if(fe==='impago' && !(e.estado==='retirado' && !e.pagado)) return false;
-    if(fe && fe!=='activos' && fe!=='impago' && e.estado!==fe) return false;
+    if(fe==='mo' && !moPend(e)) return false;
+    if(fe && fe!=='activos' && fe!=='impago' && fe!=='mo' && e.estado!==fe) return false;
     if(ft==='__none' && e.tecnico) return false;
     if(ft && ft!=='__none' && e.tecnico!==ft) return false;
     if(q){ var s=[e.numero,e.cliente,e.equipo,e.telefono,e.imei,e.falla].join(' ').toLowerCase(); if(s.indexOf(q)<0) return false; }
@@ -224,13 +229,13 @@ function render(){
     var bcls = e.estado==='listo'?' listo':(e.estado==='esperando'?' esperando':'');
     var saldo = Math.max(0,(e.presupuesto||0)-(e.sena||0));
     return '<div class="eq'+cls+'"><div class="top"><div><h3>'+esc(e.equipo)+'</h3><div class="n">#'+e.numero+' · '+esc(e.cliente)+'</div></div>'+
-      '<span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><span class="badge'+bcls+'">'+estLabel(e.estado)+'</span>'+pagoBadge(e)+'</span></div>'+
+      '<span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><span class="badge'+bcls+'">'+estLabel(e.estado)+'</span>'+pagoBadge(e)+moBadge(e)+'</span></div>'+
       (e.falla?'<div class="falla">'+esc(e.falla)+'</div>':'')+
       '<div class="meta"><span>👨‍🔧 '+(e.tecnico?esc(e.tecnico):'Sin asignar')+'</span>'+
       '<span class="price">💰 '+(e.presupuesto?money(e.presupuesto):'Sin presupuesto')+(e.presupuesto?' ('+e.presupuesto_estado+')':'')+'</span>'+
       (e.sena?'<span>Seña '+money(e.sena)+' · Saldo '+money(saldo)+'</span>':'')+
       '<span>📅 '+dias(e)+' d</span></div>'+
-      '<div class="acts">'+accionRapida(e)+cobrarBtn(e)+
+      '<div class="acts">'+accionRapida(e)+cobrarBtn(e)+moBtn(e)+
       '<button class="sec sm" onclick="abrirForm(\''+e.id+'\')">Editar</button>'+
       (e.telefono?'<button class="sec sm" onclick="wsp(\''+e.id+'\')">WhatsApp</button>':'')+
       '<button class="sec sm" onclick="imprimir(\''+e.id+'\')">🖨 Ticket</button>'+
@@ -239,6 +244,33 @@ function render(){
 }
 function setE(k){ document.getElementById('fEstado').value=k; render(); }
 
+function moPend(e){ return !!e.tecnico && (e.estado==='listo'||e.estado==='retirado') && !e.mano_obra_pagada; }
+function moBadge(e){
+  if(!e.tecnico) return '';
+  if(e.mano_obra_pagada) return '<span class="badge pagado">🛠 MO pagada</span>';
+  if(e.estado==='listo'||e.estado==='retirado') return '<span class="badge impago">🛠 MO sin pagar'+(e.mano_obra?' '+money(e.mano_obra):'')+'</span>';
+  return '';
+}
+function moBtn(e){
+  if(!e.tecnico) return '';
+  if(e.mano_obra_pagada) return '<button class="sec sm" onclick="pagarMO(\''+e.id+'\',false)">↩ MO sin pagar</button>';
+  if(e.estado==='listo'||e.estado==='retirado') return '<button class="sm ok" onclick="pagarMO(\''+e.id+'\',true)">🛠 Pagar mano de obra</button>';
+  return '';
+}
+async function pagarMO(id, si){
+  var e = eqs.find(function(x){return x.id===id;}), body;
+  if(si){
+    var m = prompt('Mano de obra pagada a '+e.tecnico+' ($)', e.mano_obra||'');
+    if(m===null) return;
+    body = {mano_obra_pagada:true, fecha_pago_mo:new Date().toISOString()};
+    var n = parseFloat(String(m).replace(',','.')); if(!isNaN(n)) body.mano_obra = n;
+  } else {
+    if(!confirm('¿Marcar la mano de obra como NO pagada?')) return;
+    body = {mano_obra_pagada:false, fecha_pago_mo:null};
+  }
+  var r = await sb('st_equipos?id=eq.'+id,{method:'PATCH',body:JSON.stringify(body)});
+  if(r){ var i=eqs.findIndex(function(x){return x.id===id;}); if(i>=0 && r[0]) eqs[i]=r[0]; render(); toast(si?'Mano de obra pagada':'Marcada sin pagar'); }
+}
 function pagoBadge(e){
   if(e.pagado) return (e.estado==='retirado'||e.estado==='listo') ? '<span class="badge pagado">✓ Pagado</span>' : '';
   if(e.estado==='retirado') return '<span class="badge impago">💸 Retirado sin pagar</span>';
@@ -289,6 +321,8 @@ function abrirForm(id){
   document.getElementById('estado').value = e.estado || 'ingresado';
   document.getElementById('pagado').value = e.pagado ? 'si' : 'no';
   document.getElementById('forma_pago').value = e.forma_pago || '';
+  document.getElementById('mano_obra').value = e.mano_obra || '';
+  document.getElementById('mano_obra_pagada').value = e.mano_obra_pagada ? 'si' : 'no';
   fillTecForm(e.tecnico);
   document.getElementById('mForm').classList.add('on');
 }
@@ -306,6 +340,10 @@ async function guardar(){
   };
   if(d.pagado && !(editId && eqs.find(function(x){return x.id===editId;}).pagado)) d.fecha_pago = new Date().toISOString();
   if(!d.pagado) d.fecha_pago = null;
+  d.mano_obra = parseFloat(v('mano_obra'))||0;
+  d.mano_obra_pagada = v('mano_obra_pagada')==='si';
+  var prevE = editId ? eqs.find(function(x){return x.id===editId;}) : null;
+  d.fecha_pago_mo = d.mano_obra_pagada ? ((prevE && prevE.mano_obra_pagada) ? prevE.fecha_pago_mo : new Date().toISOString()) : null;
   var prev = editId ? eqs.find(function(x){return x.id===editId;}) : null;
   if(d.estado==='listo' && (!prev || prev.estado!=='listo')) d.fecha_listo = new Date().toISOString();
   if(d.estado==='retirado' && (!prev || prev.estado!=='retirado')) d.fecha_retiro = new Date().toISOString();
@@ -326,7 +364,8 @@ function abrirTecnicos(){ renderTec(); document.getElementById('mTec').classList
 function renderTec(){
   document.getElementById('tecList').innerHTML = tecs.length ? tecs.map(function(t){
     var n = eqs.filter(function(e){return e.tecnico===t.nombre && e.estado!=='retirado';}).length;
-    return '<div class="tec"><span>👨‍🔧 '+esc(t.nombre)+' <small style="color:var(--mut)">('+n+' en taller)</small></span>'+
+    var pm = eqs.filter(function(e){return e.tecnico===t.nombre && moPend(e);}), pmT = pm.reduce(function(a,e){return a+(e.mano_obra||0);},0);
+    return '<div class="tec"><span>👨‍🔧 '+esc(t.nombre)+' <small style="color:var(--mut)">('+n+' en taller'+(pm.length?' · MO por pagar: '+pm.length+(pmT?' ('+money(pmT)+')':''):'')+')</small></span>'+
       '<button class="bad sm" onclick="quitarTec(\''+t.id+'\')">Quitar</button></div>';
   }).join('') : '<div class="empty">Todavía no cargaste técnicos</div>';
 }
